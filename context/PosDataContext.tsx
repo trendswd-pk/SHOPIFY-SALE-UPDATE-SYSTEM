@@ -9,7 +9,8 @@ import {
   useState,
   type ReactNode,
 } from 'react'
-import { parsePosStockCsv } from '@/lib/pos/parseCsv'
+import { savePosColumnMapping, type PosColumnMapping } from '@/lib/pos/fields'
+import { mapSheetToPosRows, type ParsedCsvSheet } from '@/lib/pos/parseCsv'
 import { clearPosData, loadPosData, savePosData } from '@/lib/pos/storage'
 import type { PosDataMeta, PosStockRow } from '@/lib/pos/types'
 
@@ -18,7 +19,11 @@ type PosDataContextValue = {
   meta: PosDataMeta | null
   rows: PosStockRow[]
   error: string | null
-  importFile: (file: File) => Promise<void>
+  importMappedSheet: (
+    sheet: ParsedCsvSheet,
+    mapping: PosColumnMapping,
+    fileName: string
+  ) => Promise<void>
   clearData: () => Promise<void>
   refresh: () => Promise<void>
 }
@@ -49,20 +54,26 @@ export function PosDataProvider({ children }: { children: ReactNode }) {
     void refresh()
   }, [refresh])
 
-  const importFile = useCallback(async (file: File) => {
-    setError(null)
-    const text = await file.text()
-    const { rows: parsed } = parsePosStockCsv(text)
-    const nextMeta: PosDataMeta = {
-      fileName: file.name,
-      importedAt: new Date().toISOString(),
-      rowCount: parsed.length,
-      sourceLabel: 'POS stock summary (Web Store)',
-    }
-    await savePosData(nextMeta, parsed)
-    setMeta(nextMeta)
-    setRows(parsed)
-  }, [])
+  const importMappedSheet = useCallback(
+    async (sheet: ParsedCsvSheet, mapping: PosColumnMapping, fileName: string) => {
+      setError(null)
+      const { rows: parsed, skippedSheetColumns } = mapSheetToPosRows(sheet, mapping)
+      savePosColumnMapping(mapping)
+      const nextMeta: PosDataMeta = {
+        fileName,
+        importedAt: new Date().toISOString(),
+        rowCount: parsed.length,
+        sourceLabel:
+          skippedSheetColumns.length > 0
+            ? `POS stock summary (${skippedSheetColumns.length} sheet columns skipped)`
+            : 'POS stock summary (Web Store)',
+      }
+      await savePosData(nextMeta, parsed)
+      setMeta(nextMeta)
+      setRows(parsed)
+    },
+    []
+  )
 
   const clearData = useCallback(async () => {
     setError(null)
@@ -72,8 +83,8 @@ export function PosDataProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo(
-    () => ({ loading, meta, rows, error, importFile, clearData, refresh }),
-    [loading, meta, rows, error, importFile, clearData, refresh]
+    () => ({ loading, meta, rows, error, importMappedSheet, clearData, refresh }),
+    [loading, meta, rows, error, importMappedSheet, clearData, refresh]
   )
 
   return <PosDataContext.Provider value={value}>{children}</PosDataContext.Provider>

@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation'
 import {
   LayoutDashboard,
   MonitorSmartphone,
+  ListPlus,
   Settings,
   ChevronDown,
   Sun,
@@ -83,6 +84,12 @@ export default function Sidebar({ open = false, onClose }: SidebarProps) {
         path: '/pos-system',
         pageKey: 'pos-system',
         icon: MonitorSmartphone,
+      },
+      {
+        name: 'New Sale List',
+        path: '/new-sale-list',
+        pageKey: 'new-sale-list',
+        icon: ListPlus,
       },
       {
         name: 'Settings',

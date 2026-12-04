@@ -1,6 +1,12 @@
+import {
+  emptyPosRow,
+  POS_FIELDS,
+  type PosColumnMapping,
+  type PosFieldKey,
+} from './fields'
 import type { PosStockRow } from './types'
 
-function splitCsvLine(line: string): string[] {
+export function splitCsvLine(line: string): string[] {
   const cells: string[] = []
   let current = ''
   let inQuotes = false
@@ -36,39 +42,21 @@ function str(value: string | undefined): string {
   return (value ?? '').trim()
 }
 
-const EXPECTED_HEADERS = [
-  'Name',
-  'Sku',
-  'Barcode',
-  'Unit',
-  'Supplier',
-  'Category',
-  'Type',
-  'Brand',
-  'Season',
-  'Size',
-  'Color',
-  'Stuff',
-  'Quantity Reserved',
-  'Quantity on Hand',
-  'Quantity Available',
-  'Pending Quantity',
-  'Base Price',
-  'Discount Type',
-  'Discount %',
-  'Discount Value',
-  'Sale Price',
-  'Total In',
-  'Total Out',
-  'Ws Price',
-] as const
+export type ParsedCsvSheet = {
+  headers: string[]
+  /** Raw data rows (cells aligned to headers). */
+  dataLines: string[][]
+  fileName?: string
+}
 
 export type ParsePosCsvResult = {
   rows: PosStockRow[]
   headers: string[]
+  skippedSheetColumns: string[]
 }
 
-export function parsePosStockCsv(text: string): ParsePosCsvResult {
+/** Read CSV text into headers + data cells (no field mapping yet). */
+export function parseCsvSheet(text: string): ParsedCsvSheet {
   const normalized = text.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n')
   const lines = normalized.split('\n').filter((line) => line.trim().length > 0)
   if (lines.length < 2) {
@@ -76,51 +64,77 @@ export function parsePosStockCsv(text: string): ParsePosCsvResult {
   }
 
   const headers = splitCsvLine(lines[0])
-  const missing = EXPECTED_HEADERS.filter((h) => !headers.includes(h))
-  if (missing.length > 0) {
-    throw new Error(
-      `CSV headers do not match the POS stock summary format. Missing: ${missing.join(', ')}`
-    )
+  if (headers.length === 0 || headers.every((h) => h === '')) {
+    throw new Error('CSV has no column headers.')
   }
 
-  const index = Object.fromEntries(headers.map((h, i) => [h, i])) as Record<string, number>
-  const col = (row: string[], name: string) => row[index[name]]
-
-  const rows: PosStockRow[] = []
+  const dataLines: string[][] = []
   for (let i = 1; i < lines.length; i++) {
     const cells = splitCsvLine(lines[i])
     if (cells.every((c) => c === '')) continue
-    rows.push({
-      name: str(col(cells, 'Name')),
-      sku: str(col(cells, 'Sku')),
-      barcode: str(col(cells, 'Barcode')),
-      unit: str(col(cells, 'Unit')),
-      supplier: str(col(cells, 'Supplier')),
-      category: str(col(cells, 'Category')),
-      type: str(col(cells, 'Type')),
-      brand: str(col(cells, 'Brand')),
-      season: str(col(cells, 'Season')),
-      size: str(col(cells, 'Size')),
-      color: str(col(cells, 'Color')),
-      stuff: str(col(cells, 'Stuff')),
-      quantityReserved: num(col(cells, 'Quantity Reserved')),
-      quantityOnHand: num(col(cells, 'Quantity on Hand')),
-      quantityAvailable: num(col(cells, 'Quantity Available')),
-      pendingQuantity: num(col(cells, 'Pending Quantity')),
-      basePrice: num(col(cells, 'Base Price')),
-      discountType: str(col(cells, 'Discount Type')),
-      discountPercent: num(col(cells, 'Discount %')),
-      discountValue: num(col(cells, 'Discount Value')),
-      salePrice: num(col(cells, 'Sale Price')),
-      totalIn: num(col(cells, 'Total In')),
-      totalOut: num(col(cells, 'Total Out')),
-      wsPrice: num(col(cells, 'Ws Price')),
-    })
+    dataLines.push(cells)
+  }
+
+  if (dataLines.length === 0) {
+    throw new Error('No data rows found in the CSV.')
+  }
+
+  return { headers, dataLines }
+}
+
+/** Apply column mapping: unmapped app fields stay empty; unmapped sheet columns are skipped. */
+export function mapSheetToPosRows(
+  sheet: ParsedCsvSheet,
+  mapping: PosColumnMapping
+): ParsePosCsvResult {
+  const required = POS_FIELDS.filter((f) => f.required)
+  for (const field of required) {
+    const header = mapping[field.key]?.trim()
+    if (!header) {
+      throw new Error(`Map a sheet column to required field “${field.label}”.`)
+    }
+    if (!sheet.headers.includes(header)) {
+      throw new Error(`Mapped column “${header}” was not found in the sheet headers.`)
+    }
+  }
+
+  const headerIndex = Object.fromEntries(sheet.headers.map((h, i) => [h, i])) as Record<
+    string,
+    number
+  >
+
+  const usedHeaders = new Set(
+    POS_FIELDS.map((f) => mapping[f.key]).filter((h): h is string => Boolean(h && h.trim()))
+  )
+  const skippedSheetColumns = sheet.headers.filter((h) => h && !usedHeaders.has(h))
+
+  const fieldByKey = Object.fromEntries(POS_FIELDS.map((f) => [f.key, f])) as Record<
+    PosFieldKey,
+    (typeof POS_FIELDS)[number]
+  >
+
+  const rows: PosStockRow[] = []
+  for (const cells of sheet.dataLines) {
+    const row = emptyPosRow()
+    for (const field of POS_FIELDS) {
+      const sheetHeader = mapping[field.key]
+      if (!sheetHeader) continue
+      const idx = headerIndex[sheetHeader]
+      if (idx == null) continue
+      const raw = cells[idx]
+      if (fieldByKey[field.key].kind === 'number') {
+        ;(row as Record<string, string | number>)[field.key] = num(raw)
+      } else {
+        ;(row as Record<string, string | number>)[field.key] = str(raw)
+      }
+    }
+    if (!row.sku) continue
+    rows.push(row)
   }
 
   if (rows.length === 0) {
-    throw new Error('No product rows found in the CSV.')
+    throw new Error('No product rows found after mapping (SKU was empty on every row).')
   }
 
-  return { rows, headers }
+  return { rows, headers: sheet.headers, skippedSheetColumns }
 }

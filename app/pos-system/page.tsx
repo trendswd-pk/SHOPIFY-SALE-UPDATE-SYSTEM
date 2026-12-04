@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Columns3, FileUp, Loader2, Trash2 } from 'lucide-react'
 import { usePosData } from '@/context/PosDataContext'
+import PosImportMapModal from '@/components/PosImportMapModal'
 import { TablePaginationNav } from '@/components/TablePaginationNav'
+import type { PosColumnMapping } from '@/lib/pos/fields'
+import { parseCsvSheet, type ParsedCsvSheet } from '@/lib/pos/parseCsv'
 import type { PosStockRow } from '@/lib/pos/types'
 
 const PAGE_SIZE_OPTIONS = [25, 50, 100, 200] as const
@@ -83,7 +86,7 @@ function formatDate(iso: string): string {
 }
 
 export default function PosSystemPage() {
-  const { loading, meta, rows, error, importFile, clearData } = usePosData()
+  const { loading, meta, rows, error, importMappedSheet, clearData } = usePosData()
   const inputRef = useRef<HTMLInputElement>(null)
   const columnPickerRef = useRef<HTMLDivElement>(null)
   const [busy, setBusy] = useState(false)
@@ -94,6 +97,9 @@ export default function PosSystemPage() {
     ...DEFAULT_VISIBLE,
   }))
   const [columnPickerOpen, setColumnPickerOpen] = useState(false)
+  const [importSheet, setImportSheet] = useState<ParsedCsvSheet | null>(null)
+  const [importFileName, setImportFileName] = useState('')
+  const [importModalOpen, setImportModalOpen] = useState(false)
 
   const displayError = localError || error
   const totalItems = rows.length
@@ -151,15 +157,40 @@ export default function PosSystemPage() {
       setLocalError('Please choose a CSV file (Stock summary Web Store export).')
       return
     }
+    setLocalError(null)
+    try {
+      const text = await file.text()
+      const sheet = parseCsvSheet(text)
+      setImportSheet(sheet)
+      setImportFileName(file.name)
+      setImportModalOpen(true)
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : 'Could not read CSV')
+    } finally {
+      if (inputRef.current) inputRef.current.value = ''
+    }
+  }
+
+  function closeImportModal() {
+    if (busy) return
+    setImportModalOpen(false)
+    setImportSheet(null)
+    setImportFileName('')
+  }
+
+  async function confirmImportMapping(mapping: PosColumnMapping) {
+    if (!importSheet) return
     setBusy(true)
     setLocalError(null)
     try {
-      await importFile(file)
+      await importMappedSheet(importSheet, mapping, importFileName)
+      setImportModalOpen(false)
+      setImportSheet(null)
+      setImportFileName('')
     } catch (err) {
       setLocalError(err instanceof Error ? err.message : 'Import failed')
     } finally {
       setBusy(false)
-      if (inputRef.current) inputRef.current.value = ''
     }
   }
 
@@ -180,6 +211,15 @@ export default function PosSystemPage() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
+      <PosImportMapModal
+        open={importModalOpen}
+        sheet={importSheet}
+        fileName={importFileName}
+        busy={busy}
+        onClose={closeImportModal}
+        onConfirm={(mapping) => void confirmImportMapping(mapping)}
+      />
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
           <h1 className="text-2xl font-semibold text-gray-900 dark:text-gray-100">POS System</h1>
@@ -200,11 +240,11 @@ export default function PosSystemPage() {
               type="button"
               onClick={() => void handleClear()}
               disabled={busy}
-              className="inline-flex items-center gap-2 rounded-md border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 disabled:opacity-50"
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700 disabled:opacity-50"
               title="Clear local data"
+              aria-label="Clear local data"
             >
               <Trash2 className="h-4 w-4" aria-hidden />
-              Clear
             </button>
           )}
 
@@ -212,7 +252,7 @@ export default function PosSystemPage() {
             <button
               type="button"
               onClick={() => setColumnPickerOpen((open) => !open)}
-              className={`inline-flex items-center gap-2 rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
+              className={`inline-flex h-9 w-9 items-center justify-center rounded-md border transition-colors ${
                 columnPickerOpen
                   ? 'border-primary-500 bg-primary-50 text-primary-700 dark:border-primary-400 dark:bg-gray-700 dark:text-primary-300'
                   : 'border-gray-300 text-gray-700 hover:bg-gray-50 dark:border-gray-600 dark:text-gray-300 dark:hover:bg-gray-700'
@@ -220,9 +260,9 @@ export default function PosSystemPage() {
               aria-expanded={columnPickerOpen}
               aria-haspopup="dialog"
               title="Show columns"
+              aria-label="Show columns"
             >
               <Columns3 className="h-4 w-4" aria-hidden />
-              Show columns
             </button>
             {columnPickerOpen && (
               <div className="absolute right-0 top-full mt-1 z-50 max-h-80 min-w-[220px] overflow-y-auto rounded-lg border border-gray-200 bg-white py-2 px-3 shadow-lg dark:border-gray-600 dark:bg-gray-800">
@@ -277,7 +317,9 @@ export default function PosSystemPage() {
           />
           <label
             htmlFor="pos-csv-input"
-            className={`inline-flex cursor-pointer items-center gap-2 rounded-md bg-primary-600 px-3 py-2 text-sm font-medium text-white hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
+            title={busy ? 'Uploading…' : 'Upload data file'}
+            aria-label={busy ? 'Uploading…' : 'Upload data file'}
+            className={`inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-md bg-primary-600 text-white hover:bg-primary-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 ${
               busy ? 'pointer-events-none opacity-60' : ''
             }`}
           >
@@ -286,7 +328,6 @@ export default function PosSystemPage() {
             ) : (
               <FileUp className="h-4 w-4" aria-hidden />
             )}
-            {busy ? 'Uploading…' : 'Upload data file'}
           </label>
         </div>
       </div>
