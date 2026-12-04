@@ -9,3 +9,7 @@ dist/
 .DS_Store
 playwright-report/
 test-results/
+
+# Local reference only — not part of this product repo
+Courier-Dashboard/
+excel sample/

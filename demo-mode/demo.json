@@ -4,7 +4,7 @@
   "type": "web-app",
   "title": "Shopify Sale Update System",
   "architectureType": "Custom Web App",
-  "techStack": [],
+  "techStack": ["Next.js", "TypeScript", "Tailwind CSS"],
   "summary": "Manage and apply Shopify sale updates from one place.",
   "outcome": "Faster, safer sale rollouts across storefronts.",
   "featured": false
