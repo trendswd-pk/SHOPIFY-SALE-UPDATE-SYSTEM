@@ -1,0 +1,17 @@
+---
+description: In-app Demo Mode — login guest button, no twin app
+globs: "{lib/demo/**,**/login/**,**/auth/**,demo-mode/**}"
+alwaysApply: false
+---
+
+# In-app Demo Mode
+
+- Demo Mode is a **guest session inside the main product**, not a separate app under `demo-mode/`.
+- Login page: secondary button **below** the form — “Enter Demo Mode” / “Try Demo — no login required”.
+- One click → guest session → home/dashboard. No username/password on this path.
+- Show a clear Demo Mode banner while the guest session is active.
+- Isolate writes: use `lib/demo/store.ts` / mocks; never production DB or paid APIs in demo.
+- Seed data must be professional fictional business data (`lib/demo/seed.ts`).
+- Gate with `NEXT_PUBLIC_DEMO_MODE=true` until go-live.
+- Portfolio metadata only in `demo-mode/demo.json` + short README — no passwords.
+- Storage keys: `demo:shopify-sale-update-system:session` and `demo:shopify-sale-update-system:guest:{resource}`.

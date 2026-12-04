@@ -1,0 +1,13 @@
+---
+description: Documentation screenshot paths and linking
+globs: Documentation/**/*.md
+alwaysApply: false
+---
+
+# Documentation screenshots
+
+- Canonical images live in `Documentation/images/`.
+- In markdown guides link only as `![Alt](./images/file.png)`.
+- Capture against the main app in Demo Mode (guest Demo button).
+- Do not invent filenames; check `Documentation/images/SCREENSHOT-INDEX.md`.
+- After adding/renaming images, update the matching guide and navigation if needed.

@@ -1,0 +1,11 @@
+{
+  "name": "shopify-sale-update-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shopify Sale Update System — Trends WD portfolio product",
+  "scripts": {
+    "screenshots": "node scripts/capture-docs.js",
+    "dev": "echo \"Start the main app here once the stack is scaffolded (e.g. next dev).\""
+  },
+  "devDependencies": {}
+}
