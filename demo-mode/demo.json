@@ -1,7 +1,7 @@
 {
   "live_demo_url": "",
   "play_store_url": "",
-  "type": "Comming Soon",
+  "type": "hide",
   "title": "Shopify Sale Update System",
   "architectureType": "Custom Web App",
   "techStack": ["Next.js", "TypeScript", "Tailwind CSS"],
